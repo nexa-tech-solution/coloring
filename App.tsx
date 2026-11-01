@@ -11,6 +11,7 @@ import {
   AppState,
   Easing,
   LayoutChangeEvent,
+  Linking,
   NativeModules,
   Platform,
   StatusBar,
@@ -140,10 +141,47 @@ const ROUTE_BRIDGE = `
 true;
 `;
 
-const ANDROID_NATIVE_CAPABILITIES = `
-window.__nativeCapabilities = { saveImage: true, shareImage: true };
+// Tells the web app what this shell can do. `openEmail`: the web sends OPEN_EMAIL and we
+// pick the mail app natively — a WebView can't open other apps on its own.
+const NATIVE_CAPABILITIES = Platform.select({
+  android: `
+window.__nativeCapabilities = { saveImage: true, shareImage: true, openEmail: true };
 true;
-`;
+`,
+  default: `
+window.__nativeCapabilities = { openEmail: true };
+true;
+`,
+});
+
+// Anything that isn't a web page (googlegmail:, mailto:, tel:, itms-apps:…) belongs to
+// another app. Loading it inside the WebView does nothing, so hand it to the OS.
+const isExternalUrl = (url: string) =>
+  !/^(https?|about|blob|data|file):/i.test(url);
+
+/** googlegmail://co?to=a&subject=b&body=c → mailto:a?subject=b&body=c */
+function gmailToMailto(url: string) {
+  const query = url.split('?')[1] ?? '';
+  const params = query.split('&').filter(Boolean);
+  const to = params.find(param => param.startsWith('to='))?.slice(3) ?? '';
+  const rest = params.filter(param => !param.startsWith('to=')).join('&');
+  return `mailto:${to}${rest ? `?${rest}` : ''}`;
+}
+
+/** Try each URL in order until the OS opens one. Gmail app → Mail app → Gmail web. */
+async function openFirst(urls: unknown[]) {
+  for (const url of urls) {
+    if (typeof url !== 'string' || !url) {
+      continue;
+    }
+    try {
+      await Linking.openURL(url);
+      return;
+    } catch {
+      // not installed / not allowed: try the next one
+    }
+  }
+}
 
 const TRACK_COLOR = '#F0DDE5';
 const GRADIENT_COLORS = ['#E8A0BF', '#9B89E6'];
@@ -360,6 +398,10 @@ function App() {
         requestId?: unknown;
         filename?: unknown;
         dataUrl?: unknown;
+        url?: unknown;
+        gmailUrl?: unknown;
+        mailtoUrl?: unknown;
+        webUrl?: unknown;
       };
       try {
         message = JSON.parse(event.nativeEvent.data);
@@ -370,6 +412,22 @@ function App() {
       if (message?.type === 'ROUTE') {
         if (typeof message.path === 'string') {
           setPath(message.path);
+        }
+        return;
+      }
+
+      // Feedback email: prefer the Gmail app, then the default mail app, then Gmail web.
+      if (message?.type === 'OPEN_EMAIL') {
+        await openFirst([message.gmailUrl, message.mailtoUrl, message.webUrl]);
+        return;
+      }
+
+      if (message?.type === 'OPEN_URL') {
+        const url = message.url;
+        if (typeof url === 'string' && isExternalUrl(url)) {
+          await openFirst(
+            url.startsWith('googlegmail:') ? [url, gmailToMailto(url)] : [url],
+          );
         }
         return;
       }
@@ -459,10 +517,15 @@ function App() {
           allowsInlineMediaPlayback
           contentInsetAdjustmentBehavior="never"
           injectedJavaScript={ROUTE_BRIDGE}
-          injectedJavaScriptBeforeContentLoaded={
-            Platform.OS === 'android' ? ANDROID_NATIVE_CAPABILITIES : undefined
-          }
+          injectedJavaScriptBeforeContentLoaded={NATIVE_CAPABILITIES}
           onMessage={onMessage}
+          onShouldStartLoadWithRequest={navRequest => {
+            if (isExternalUrl(navRequest.url)) {
+              openFirst([navRequest.url]);
+              return false;
+            }
+            return true;
+          }}
           onLoadProgress={e => {
             const next = e.nativeEvent.progress;
             // Ignore backwards jumps (WKWebView's estimatedProgress dips when a
