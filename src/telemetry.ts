@@ -2,6 +2,7 @@ import {
   getAnalytics,
   logEvent,
   logScreenView,
+  setAnalyticsCollectionEnabled,
 } from '@react-native-firebase/analytics';
 import {
   getCrashlytics,
@@ -41,6 +42,9 @@ const safe = (run: () => unknown) => {
     Promise.resolve(run()).catch(() => {});
   } catch {}
 };
+
+// Debug builds must not pollute production analytics; the setting persists per install.
+safe(() => setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__));
 
 export const trackScreen = (screen: string) =>
   safe(() =>

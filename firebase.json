@@ -1,6 +1,5 @@
 {
   "react-native": {
-    "messaging_ios_foreground_presentation_options": ["badge", "sound", "list", "banner"],
-    "crashlytics_debug_enabled": true
+    "messaging_ios_foreground_presentation_options": ["badge", "sound", "list", "banner"]
   }
 }
