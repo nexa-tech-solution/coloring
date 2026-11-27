@@ -80,3 +80,6 @@ yarn-error.log
 
 # Local server credentials
 .secrets/
+
+# macOS AppleDouble files (exFAT drive)
+._*
