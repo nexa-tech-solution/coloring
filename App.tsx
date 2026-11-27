@@ -35,6 +35,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { getAnalytics, logScreenView } from '@react-native-firebase/analytics';
 import { setupPush, type NativePushState } from './src/push';
 import {
   interstitialAdsAvailable,
@@ -364,6 +365,19 @@ function App() {
   // Starts null, not '/': until the page reports a route we do not know which screen is
   // showing, and guessing wrong would flash a banner onto the canvas.
   const [path, setPath] = useState<string | null>(null);
+  // One screen_view per web route; query strings dropped so ?_push= nonces don't split screens.
+  useEffect(() => {
+    if (!path) return;
+    const screen = path.split(/[?#]/)[0] || '/';
+    try {
+      logScreenView(getAnalytics(), {
+        screen_name: screen,
+        screen_class: screen,
+      }).catch(() => {});
+    } catch {
+      // No Firebase config in this build.
+    }
+  }, [path]);
   // ComponentRef<typeof WebView>, not WebView: the library declares
   // `class WebView<P = undefined> extends Component<WebViewProps & P>`, so a bare
   // `WebView` ref collapses every prop to `never`.

@@ -12,6 +12,7 @@
     "test:push-script": "node --test scripts/send-push.test.mjs"
   },
   "dependencies": {
+    "@react-native-firebase/analytics": "^27.2.0",
     "@react-native-firebase/app": "^27.2.0",
     "@react-native-firebase/messaging": "^27.2.0",
     "@react-native/new-app-screen": "0.86.0",
