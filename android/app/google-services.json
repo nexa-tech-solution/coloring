@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "778216636446",
+    "project_id": "coloring-4308f",
+    "storage_bucket": "coloring-4308f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:778216636446:android:f5036d229dcb8f2acd6e0f",
+        "android_client_info": {
+          "package_name": "com.nexa.coloring"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAZucWlo657rsstpNTnewHGDyMrF3s-WKU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

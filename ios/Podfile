@@ -16,9 +16,11 @@ prepare_react_native_project!
 setup_permissions([
   'Camera',
   'PhotoLibrary',
+  'Notifications',
 ])
 
-linkage = ENV['USE_FRAMEWORKS']
+# @react-native-firebase 27 (Firebase via SPM) needs dynamic frameworks, see rnfirebase.io/ios-spm.
+linkage = ENV['USE_FRAMEWORKS'] || 'dynamic'
 if linkage != nil
   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
   use_frameworks! :linkage => linkage.to_sym
@@ -32,6 +34,18 @@ target 'Coloring' do
     # An absolute path to your application root.
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
+
+  # Pods that can't be dynamic frameworks stay static: AdMob/UMP ship static xcframeworks
+  # RNGoogleMobileAds can't wrap, and BVLinearGradient doesn't declare the React symbols it links.
+  pre_install do |installer|
+    installer.pod_targets.each do |pod|
+      if ['RNGoogleMobileAds', 'BVLinearGradient'].include?(pod.name)
+        def pod.build_type
+          Pod::BuildType.static_library
+        end
+      end
+    end
+  end
 
   post_install do |installer|
     react_native_post_install(

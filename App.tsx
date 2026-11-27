@@ -35,6 +35,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { setupPush } from './src/push';
 
 const { ImageShare } = NativeModules as {
   ImageShare?: {
@@ -108,6 +109,7 @@ const BANNER_AD_UNIT_ID = __DEV__
 // surface, where a misplaced tap on an ad is both terrible UX and an invalid click.
 // Whitelist rather than blacklist, so any route added later starts ad-free by default.
 const LIST_PATH = '/';
+const WEB_ORIGIN = 'https://color-sprite-canvas.vercel.app';
 
 /**
  * Reports the SPA's current path to native.
@@ -359,6 +361,9 @@ function App() {
   // `class WebView<P = undefined> extends Component<WebViewProps & P>`, so a bare
   // `WebView` ref collapses every prop to `never`.
   const webViewRef = useRef<ComponentRef<typeof WebView>>(null);
+  // A tapped push carrying `path` swaps the source, which also covers a cold start
+  // where the page has not loaded yet (injectJavaScript would be lost).
+  const [uri, setUri] = useState(`${WEB_ORIGIN}/`);
 
   // Push permission state into the page. The web app reads it synchronously in the
   // import button's click handler — awaiting there would drop the user gesture that
@@ -374,10 +379,20 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let stopPush: (() => void) | undefined;
+    let cancelled = false;
     (async () => {
       await requestMediaPermissions();
       await syncMediaAccess();
+      // After the media prompts: the system shows one permission dialog at a time.
+      if (!cancelled) {
+        stopPush = setupPush(path => setUri(`${WEB_ORIGIN}${path}`));
+      }
     })();
+    return () => {
+      cancelled = true;
+      stopPush?.();
+    };
   }, [syncMediaAccess]);
 
   // Returning from Settings is the whole point of the flow below, so re-read on foreground.
@@ -505,11 +520,13 @@ function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-      <SafeAreaView edges={['top', 'left', 'right']} style={styles.container}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      {/* No top edge: the page draws under the status bar and pads itself with
+          env(safe-area-inset-top) (viewport-fit=cover in color-sprite-canvas). */}
+      <SafeAreaView edges={['left', 'right']} style={styles.container}>
         <WebView
           ref={webViewRef}
-          source={{ uri: 'https://color-sprite-canvas.vercel.app/' }}
+          source={{ uri }}
           //source={{ uri: 'http://localhost:8080' }}
           style={styles.webview}
           javaScriptEnabled
