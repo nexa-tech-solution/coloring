@@ -5,61 +5,126 @@ import {
   getToken,
   isDeviceRegisteredForRemoteMessages,
   onNotificationOpenedApp,
+  onTokenRefresh,
   registerDeviceForRemoteMessages,
   subscribeToTopic,
+  unsubscribeFromTopic,
 } from '@react-native-firebase/messaging';
-import { Platform } from 'react-native';
-import { RESULTS, requestNotifications } from 'react-native-permissions';
+import { AppState, Platform } from 'react-native';
+import {
+  RESULTS,
+  checkNotifications,
+  requestNotifications,
+} from 'react-native-permissions';
 
-/**
- * Remote pushes from the Firebase console (Messaging > New campaign) to the topic `all`.
- * Add custom data `path` (e.g. `/projects/abc`) to open that page of the web app on tap.
- */
 export const PUSH_TOPIC = 'all';
+export type NativePushState = {
+  token: string | null;
+  enabled: boolean;
+  platform: 'ios' | 'android';
+};
 
-/** Only same-origin paths: `/x` yes, `//evil.com` or `https://…` no. */
+/** Only same-origin paths; backslashes and control characters can change URL parsing. */
 export const isAppPath = (p: unknown): p is string =>
-  typeof p === 'string' && /^\/(?!\/)/.test(p);
+  typeof p === 'string' &&
+  /^\/(?!\/)/.test(p) &&
+  !p.includes('\\') &&
+  !Array.from(p).some(
+    character =>
+      character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+  );
 
-/** Ask permission, join the topic, route taps to `onOpenPath`. Returns cleanup. */
-export function setupPush(onOpenPath: (path: string) => void) {
+/** Every tap gets a fresh URL, even if two notifications target the same sheet. */
+export function pushNavigationPath(path: string, nonce: string) {
+  const hashIndex = path.indexOf('#');
+  const base = hashIndex < 0 ? path : path.slice(0, hashIndex);
+  const hash = hashIndex < 0 ? '' : path.slice(hashIndex);
+  return `${base}${base.includes('?') ? '&' : '?'}_push=${encodeURIComponent(
+    nonce,
+  )}${hash}`;
+}
+
+/** Native owns permission/token lifecycle; the authenticated web app persists it. */
+export function setupPush(
+  onOpenPath: (path: string) => void,
+  onState: (state: NativePushState) => void = () => {},
+) {
   let m: ReturnType<typeof getMessaging>;
   try {
     m = getMessaging();
   } catch {
-    return undefined; // no google-services.json / GoogleService-Info.plist in this build yet
+    return undefined;
   }
+  let stopped = false;
+  let refreshing = false;
+  let refreshAgain = false;
+  const platform = Platform.OS === 'ios' ? 'ios' : 'android';
   const open = (msg: { data?: Record<string, unknown> } | null) => {
-    const path = msg?.data?.path;
-    if (isAppPath(path)) {
-      onOpenPath(path);
+    if (!stopped && isAppPath(msg?.data?.path)) {
+      onOpenPath(
+        pushNavigationPath(
+          msg.data.path,
+          `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        ),
+      );
     }
   };
-
-  // shortcut: failures (no Play services, no network, simulator) are ignored and retried next launch
-  (async () => {
-    const { status } = await requestNotifications(['alert', 'sound', 'badge']);
-    if (status !== RESULTS.GRANTED) {
+  const refresh = async (ask: boolean) => {
+    if (stopped) return;
+    if (refreshing) {
+      refreshAgain = true;
       return;
     }
-    if (Platform.OS === 'ios') {
-      // FCM needs the APNs token first, which only exists once registered.
-      if (!isDeviceRegisteredForRemoteMessages(m)) {
-        await registerDeviceForRemoteMessages(m);
-      }
-      for (let i = 0; i < 20 && !(await getAPNSToken(m)); i++) {
-        await new Promise<void>(r => setTimeout(r, 500));
-      }
-      if (!(await getAPNSToken(m))) {
+    refreshing = true;
+    try {
+      const { status } = ask
+        ? await requestNotifications(['alert', 'sound', 'badge'])
+        : await checkNotifications();
+      if (stopped) return;
+      if (status !== RESULTS.GRANTED && status !== RESULTS.LIMITED) {
+        onState({ token: null, enabled: false, platform });
+        await unsubscribeFromTopic(m, PUSH_TOPIC).catch(() => {});
         return;
       }
+      if (platform === 'ios') {
+        if (!isDeviceRegisteredForRemoteMessages(m))
+          await registerDeviceForRemoteMessages(m);
+        for (let i = 0; i < 20 && !stopped && !(await getAPNSToken(m)); i++) {
+          await new Promise<void>(resolve => setTimeout(resolve, 500));
+        }
+        if (stopped || !(await getAPNSToken(m))) return;
+      }
+      const token = await getToken(m);
+      if (stopped) return;
+      onState({ token, enabled: true, platform });
+      await subscribeToTopic(m, PUSH_TOPIC);
+    } catch {
+      // Retry on foreground/next launch; never log registration tokens.
+      if (__DEV__ && !stopped)
+        console.warn('[push] setup unavailable; will retry');
+    } finally {
+      refreshing = false;
+      if (refreshAgain && !stopped) {
+        refreshAgain = false;
+        refresh(false);
+      }
     }
-    await subscribeToTopic(m, PUSH_TOPIC);
-    if (__DEV__) {
-      console.log('[push] FCM token:', await getToken(m));
-    }
-  })().catch(e => __DEV__ && console.warn('[push] setup failed', e));
-
-  getInitialNotification(m).then(open).catch(() => {});
-  return onNotificationOpenedApp(m, open);
+  };
+  const stopRefresh = onTokenRefresh(m, () => {
+    refresh(false);
+  });
+  const stopOpen = onNotificationOpenedApp(m, open);
+  const appState = AppState.addEventListener('change', state => {
+    if (state === 'active') refresh(false);
+  });
+  refresh(true);
+  getInitialNotification(m)
+    .then(open)
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    stopRefresh();
+    stopOpen();
+    appState.remove();
+  };
 }

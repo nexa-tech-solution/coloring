@@ -35,7 +35,11 @@ import {
 } from 'react-native-google-mobile-ads';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { setupPush } from './src/push';
+import { setupPush, type NativePushState } from './src/push';
+import {
+  interstitialAdsAvailable,
+  showInterstitialAd,
+} from './src/interstitialAds';
 
 const { ImageShare } = NativeModules as {
   ImageShare?: {
@@ -47,7 +51,7 @@ const { ImageShare } = NativeModules as {
 const MEDIA_PERMISSIONS = Platform.select({
   ios: [PERMISSIONS.IOS.CAMERA, PERMISSIONS.IOS.PHOTO_LIBRARY],
   android:
-    Platform.Version <= 28
+    Number(Platform.Version) <= 28
       ? [PERMISSIONS.ANDROID.CAMERA, PERMISSIONS.ANDROID.WRITE_EXTERNAL_STORAGE]
       : [PERMISSIONS.ANDROID.CAMERA],
   default: [],
@@ -147,11 +151,14 @@ true;
 // pick the mail app natively — a WebView can't open other apps on its own.
 const NATIVE_CAPABILITIES = Platform.select({
   android: `
-window.__nativeCapabilities = { saveImage: true, shareImage: true, openEmail: true };
+if (document.documentElement) document.documentElement.style.setProperty('--native-safe-area-top', '${
+    StatusBar.currentHeight ?? 0
+  }px');
+window.__nativeCapabilities = { saveImage: true, shareImage: true, openEmail: true, interstitialAds: ${interstitialAdsAvailable} };
 true;
 `,
   default: `
-window.__nativeCapabilities = { openEmail: true };
+window.__nativeCapabilities = { openEmail: true, interstitialAds: ${interstitialAdsAvailable} };
 true;
 `,
 });
@@ -365,6 +372,17 @@ function App() {
   // where the page has not loaded yet (injectJavaScript would be lost).
   const [uri, setUri] = useState(`${WEB_ORIGIN}/`);
 
+  const pushStateRef = useRef<NativePushState | null>(null);
+  const trustedPageRef = useRef(false);
+  const syncPushState = useCallback((state?: NativePushState) => {
+    if (state) pushStateRef.current = state;
+    if (!trustedPageRef.current || !pushStateRef.current) return;
+    webViewRef.current?.injectJavaScript(
+      `window.__nativePush = ${JSON.stringify(pushStateRef.current)};
+       window.dispatchEvent(new Event('nativepushchange')); true;`,
+    );
+  }, []);
+
   // Push permission state into the page. The web app reads it synchronously in the
   // import button's click handler — awaiting there would drop the user gesture that
   // WKWebView requires to open a file picker.
@@ -386,14 +404,17 @@ function App() {
       await syncMediaAccess();
       // After the media prompts: the system shows one permission dialog at a time.
       if (!cancelled) {
-        stopPush = setupPush(path => setUri(`${WEB_ORIGIN}${path}`));
+        stopPush = setupPush(
+          pushPath => setUri(`${WEB_ORIGIN}${pushPath}`),
+          syncPushState,
+        );
       }
     })();
     return () => {
       cancelled = true;
       stopPush?.();
     };
-  }, [syncMediaAccess]);
+  }, [syncMediaAccess, syncPushState]);
 
   // Returning from Settings is the whole point of the flow below, so re-read on foreground.
   useEffect(() => {
@@ -421,6 +442,33 @@ function App() {
       try {
         message = JSON.parse(event.nativeEvent.data);
       } catch {
+        return;
+      }
+
+      if (message?.type === 'REQUEST_PUSH_STATE') {
+        if (event.nativeEvent.url.startsWith(`${WEB_ORIGIN}/`)) syncPushState();
+        return;
+      }
+
+      if (message?.type === 'WATCH_INTERSTITIAL_AD') {
+        const { requestId } = message;
+        if (typeof requestId !== 'string') return;
+        // Only the trusted app page may request a full-screen ad.
+        if (!event.nativeEvent.url.startsWith(`${WEB_ORIGIN}/`)) return;
+        let earned = false;
+        let error: string | undefined;
+        try {
+          earned = await showInterstitialAd();
+        } catch {
+          error = 'ads_unavailable';
+        }
+        webViewRef.current?.injectJavaScript(
+          `window.__nativeInterstitialResult?.(${JSON.stringify({
+            requestId,
+            earned,
+            error,
+          })}); true;`,
+        );
         return;
       }
 
@@ -515,14 +563,18 @@ function App() {
         ],
       );
     },
-    [syncMediaAccess],
+    [syncMediaAccess, syncPushState],
   );
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-      {/* No top edge: the page draws under the status bar and pads itself with
-          env(safe-area-inset-top) (viewport-fit=cover in color-sprite-canvas). */}
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="transparent"
+        translucent
+      />
+      {/* Both platforms draw the web background under the transparent status bar.
+          Android receives native inset CSS variables; iOS supplies env(safe-area-inset-top). */}
       <SafeAreaView edges={['left', 'right']} style={styles.container}>
         <WebView
           ref={webViewRef}
@@ -550,7 +602,17 @@ function App() {
             // makes React bail out, so the busy JS thread skips a whole re-render.
             setProgress(prev => (next > prev + 0.005 ? next : prev));
           }}
-          onLoadEnd={() => {
+          onLoadStart={() => {
+            trustedPageRef.current = false;
+          }}
+          onLoadEnd={event => {
+            trustedPageRef.current = event.nativeEvent.url.startsWith(
+              `${WEB_ORIGIN}/`,
+            );
+            syncPushState();
+            if (Platform.OS === 'android' && trustedPageRef.current) {
+              webViewRef.current?.injectJavaScript(NATIVE_CAPABILITIES);
+            }
             setDone(true);
             syncMediaAccess();
           }}

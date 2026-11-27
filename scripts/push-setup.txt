@@ -1,0 +1,33 @@
+FCM token storage and send script (Supabase)
+
+1. Apply ../color-sprite-canvas/supabase/migrations/0011_push_tokens.sql to Supabase.
+2. Deploy the web app and rebuild the mobile shell. A real device with notification
+   permission and valid APNs/Firebase setup will register its FCM token automatically.
+   No artist nickname is required. Tokens rotate on the same anonymous auth device ID;
+   disabling notifications marks its token disabled when the app is foregrounded.
+3. Copy scripts/push.env.example to .env.push and fill in server credentials locally.
+   Get the Firebase service account JSON from the same Firebase project used by the app.
+   Test notification display with the app in the background; foreground local banners are not configured.
+   Keep this file outside the repository. Never put the service-role key in VITE_* or the app.
+4. Requires Node 22+. Dry run (does not send):
+   node --env-file=.env.push scripts/send-push.mjs --all --type new-coloring --title "New pictures" --body "Christmas pages are ready!"
+5. Add --send to deliver. To target one device, replace --all with --device <Supabase auth UUID>.
+   Optional filters: --platform ios, --limit 1000, --max-age-days 90.
+   The script disables tokens only on FCM UNREGISTERED, not payload or authentication errors.
+   Check failure counts before rerunning a batch: rerunning can deliver duplicates to recipients
+   that already succeeded. Network timeouts are not automatically retried.
+
+Storage: public.push_tokens(token, device_id, platform, enabled, created_at, updated_at).
+RLS blocks client access to token lists. The authenticated RPC register_push_token derives
+ownership from auth.uid(). Only the server-side script reads tokens using service_role.
+The native/web handshake resends cached state after reload; failed sync retries online/foreground
+and every 30 seconds. Same token is touched at most once every 6 hours per page session.
+
+Firebase docs:
+https://firebase.google.com/docs/cloud-messaging/send/v1-api
+https://firebase.google.com/docs/cloud-messaging/manage-tokens
+
+--type is required:
+  new-coloring  tap opens the page picker sheet (data.path = /?open=page-picker)
+  general       tap just opens the app, no sheet (no data.path)
+--path still overrides the route for either type.

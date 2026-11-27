@@ -1,0 +1,11 @@
+{
+  "aps": {
+    "alert": {
+      "title": "🎄 Coloring",
+      "body": "Tranh Giáng sinh mới đã sẵn sàng! Chạm để chọn tranh nhé."
+    },
+    "sound": "default"
+  },
+  "path": "/?open=page-picker",
+  "gcm.message_id": "coloring-simulator-page-picker-test"
+}

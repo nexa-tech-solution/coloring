@@ -73,3 +73,10 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# Server-only push credentials
+.env.push
+*service-account*.json
+
+# Local server credentials
+.secrets/
