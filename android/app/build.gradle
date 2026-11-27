@@ -82,8 +82,8 @@ android {
         applicationId "com.nexa.coloring"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 4
-        versionName "1.4"
+        versionCode 5
+        versionName "1.5"
     }
     signingConfigs {
         debug {
@@ -92,15 +92,22 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Passwords live in ~/.gradle/gradle.properties, never in the repo.
+        if (project.hasProperty('COLORING_UPLOAD_STORE_FILE')) {
+            release {
+                storeFile file(COLORING_UPLOAD_STORE_FILE)
+                storePassword COLORING_UPLOAD_STORE_PASSWORD
+                keyAlias COLORING_UPLOAD_KEY_ALIAS
+                keyPassword COLORING_UPLOAD_KEY_PASSWORD
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.findByName('release') ?: signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
