@@ -35,7 +35,7 @@ import {
 } from 'react-native-google-mobile-ads';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { getAnalytics, logScreenView } from '@react-native-firebase/analytics';
+import { recordWebError, trackEvent, trackScreen } from './src/telemetry';
 import { setupPush, type NativePushState } from './src/push';
 import {
   interstitialAdsAvailable,
@@ -115,6 +115,9 @@ const BANNER_AD_UNIT_ID = __DEV__
 // Whitelist rather than blacklist, so any route added later starts ad-free by default.
 const LIST_PATH = '/';
 const WEB_ORIGIN = 'https://color-sprite-canvas.vercel.app';
+// Android reports the root page without its trailing slash.
+const isAppUrl = (url: string) =>
+  url === WEB_ORIGIN || url.startsWith(`${WEB_ORIGIN}/`);
 
 /**
  * Reports the SPA's current path to native.
@@ -144,6 +147,21 @@ const ROUTE_BRIDGE = `
   });
   window.addEventListener('popstate', post);
   post();
+  // Uncaught page errors go to Crashlytics as non-fatals; capped so an error loop can't flood it.
+  var sent = 0;
+  var report = function (message, stack) {
+    if (sent++ >= 20) { return; }
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'WEB_ERROR', message: String(message || 'Unknown error'), stack: stack ? String(stack) : '',
+    }));
+  };
+  window.addEventListener('error', function (e) {
+    report(e.message, e.error && e.error.stack);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason;
+    report(r && r.message ? r.message : r, r && r.stack);
+  });
 })();
 true;
 `;
@@ -368,15 +386,7 @@ function App() {
   // One screen_view per web route; query strings dropped so ?_push= nonces don't split screens.
   useEffect(() => {
     if (!path) return;
-    const screen = path.split(/[?#]/)[0] || '/';
-    try {
-      logScreenView(getAnalytics(), {
-        screen_name: screen,
-        screen_class: screen,
-      }).catch(() => {});
-    } catch {
-      // No Firebase config in this build.
-    }
+    trackScreen(path.split(/[?#]/)[0] || '/');
   }, [path]);
   // ComponentRef<typeof WebView>, not WebView: the library declares
   // `class WebView<P = undefined> extends Component<WebViewProps & P>`, so a bare
@@ -452,6 +462,10 @@ function App() {
         gmailUrl?: unknown;
         mailtoUrl?: unknown;
         webUrl?: unknown;
+        name?: unknown;
+        params?: unknown;
+        message?: unknown;
+        stack?: unknown;
       };
       try {
         message = JSON.parse(event.nativeEvent.data);
@@ -459,8 +473,19 @@ function App() {
         return;
       }
 
+      const trusted = isAppUrl(event.nativeEvent.url);
+      if (message?.type === 'LOG_EVENT') {
+        if (trusted) trackEvent(message.name, message.params);
+        return;
+      }
+      if (message?.type === 'WEB_ERROR') {
+        if (trusted)
+          recordWebError(message.message, message.stack, event.nativeEvent.url);
+        return;
+      }
+
       if (message?.type === 'REQUEST_PUSH_STATE') {
-        if (event.nativeEvent.url.startsWith(`${WEB_ORIGIN}/`)) syncPushState();
+        if (trusted) syncPushState();
         return;
       }
 
@@ -468,7 +493,7 @@ function App() {
         const { requestId } = message;
         if (typeof requestId !== 'string') return;
         // Only the trusted app page may request a full-screen ad.
-        if (!event.nativeEvent.url.startsWith(`${WEB_ORIGIN}/`)) return;
+        if (!trusted) return;
         let earned = false;
         let error: string | undefined;
         try {
@@ -476,6 +501,7 @@ function App() {
         } catch {
           error = 'ads_unavailable';
         }
+        trackEvent('interstitial_ad', { earned, failed: !!error });
         webViewRef.current?.injectJavaScript(
           `window.__nativeInterstitialResult?.(${JSON.stringify({
             requestId,
@@ -525,6 +551,12 @@ function App() {
           } else {
             await ImageShare.shareImage(message.dataUrl, message.filename);
           }
+          trackEvent(
+            message.type === 'SAVE_IMAGE' ? 'image_save' : 'image_share',
+            {
+              ok: true,
+            },
+          );
           webViewRef.current?.injectJavaScript(
             `window.__nativeSaveImageResult?.(${JSON.stringify({
               requestId: message.requestId,
@@ -532,6 +564,12 @@ function App() {
             })}); true;`,
           );
         } catch {
+          trackEvent(
+            message.type === 'SAVE_IMAGE' ? 'image_save' : 'image_share',
+            {
+              ok: false,
+            },
+          );
           webViewRef.current?.injectJavaScript(
             `window.__nativeSaveImageResult?.(${JSON.stringify({
               requestId: message.requestId,
@@ -620,9 +658,7 @@ function App() {
             trustedPageRef.current = false;
           }}
           onLoadEnd={event => {
-            trustedPageRef.current = event.nativeEvent.url.startsWith(
-              `${WEB_ORIGIN}/`,
-            );
+            trustedPageRef.current = isAppUrl(event.nativeEvent.url);
             syncPushState();
             if (Platform.OS === 'android' && trustedPageRef.current) {
               webViewRef.current?.injectJavaScript(NATIVE_CAPABILITIES);

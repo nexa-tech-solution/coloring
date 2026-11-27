@@ -122,4 +122,5 @@ dependencies {
 // is in android/app. Without it the app still builds; push setup is skipped at runtime.
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
+apply plugin: "com.google.firebase.crashlytics"
 }

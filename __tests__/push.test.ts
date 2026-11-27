@@ -28,6 +28,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   subscribeToTopic: jest.fn(() => Promise.resolve()),
   unsubscribeFromTopic: jest.fn(() => Promise.resolve()),
 }));
+jest.mock('../src/telemetry', () => ({ trackEvent: jest.fn() }));
 jest.mock('react-native-permissions', () => ({
   RESULTS: { GRANTED: 'granted', LIMITED: 'limited' },
   requestNotifications: (...args: unknown[]) => mockPermission(...args),

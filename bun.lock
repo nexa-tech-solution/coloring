@@ -6,6 +6,7 @@
       "dependencies": {
         "@react-native-firebase/analytics": "^27.2.0",
         "@react-native-firebase/app": "^27.2.0",
+        "@react-native-firebase/crashlytics": "^27.2.0",
         "@react-native-firebase/messaging": "^27.2.0",
         "@react-native/new-app-screen": "0.86.0",
         "react": "19.2.3",
@@ -530,6 +531,8 @@
     "@react-native-firebase/analytics": ["@react-native-firebase/analytics@27.2.0", "", { "dependencies": { "superstruct": "^2.0.2" }, "peerDependencies": { "@react-native-firebase/app": "27.2.0", "expo": ">=47.0.0" }, "optionalPeers": ["expo"] }, "sha512-ZEvSLH6wmiDgjE06i1znIt6JuugXf+taPlXsj4H5UlEgMZXZV/gRjyGgeIlGHd8l/m/IrA++PpbB9x9zpho14g=="],
 
     "@react-native-firebase/app": ["@react-native-firebase/app@27.2.0", "", { "dependencies": { "firebase": "13.3.0" }, "peerDependencies": { "expo": ">=47.0.0", "react": "*", "react-native": ">=0.60.0-0" }, "optionalPeers": ["expo"] }, "sha512-sLaG9kcOlE8ZF8yk1A5DuZEg0NBrpYxLyytZOtEK39MhPnXPxN5JzPU6b1KxtmEUYHzslj3SsBg+Kw0ecg8pWw=="],
+
+    "@react-native-firebase/crashlytics": ["@react-native-firebase/crashlytics@27.2.0", "", { "dependencies": { "stacktrace-js": "^2.0.2" }, "peerDependencies": { "@react-native-firebase/app": "27.2.0", "expo": ">=47.0.0" }, "optionalPeers": ["expo"] }, "sha512-pSXaUZ2OP871LZ7cIM1mHTVoNavp4vJscrybOynWAnKGqL86MsSvl+NSd4gxuVao7EHVQaJwNl+VUZ9dCMRciw=="],
 
     "@react-native-firebase/messaging": ["@react-native-firebase/messaging@27.2.0", "", { "peerDependencies": { "@react-native-firebase/app": "27.2.0", "expo": ">=47.0.0" }, "optionalPeers": ["expo"] }, "sha512-1ae0sCEiDTPTXMFyQxjQR5DAo9E/gTclkmcUVq//kPcTojf/c+BAGIlsf1ce5TDc5beRnlOwZB7KsFeZbuybbg=="],
 
@@ -1559,9 +1562,15 @@
 
     "sprintf-js": ["sprintf-js@1.0.3", "", {}, "sha512-D9cPgkvLlV3t3IzL0D0YLvGA9Ahk4PcvVwUbN0dSGr1aP0Nrt4AEnTUbuGvquEC0mA64Gqt1fzirlRs5ibXx8g=="],
 
+    "stack-generator": ["stack-generator@2.0.10", "", { "dependencies": { "stackframe": "^1.3.4" } }, "sha512-mwnua/hkqM6pF4k8SnmZ2zfETsRUpWXREfA/goT8SLCV4iOFa4bzOX2nDipWAZFPTjLvQB82f5yaodMVhK0yJQ=="],
+
     "stack-utils": ["stack-utils@2.0.6", "", { "dependencies": { "escape-string-regexp": "^2.0.0" } }, "sha512-XlkWvfIm6RmsWtNJx+uqtKLS8eqFbxUg0ZzLXqY0caEy9l7hruX8IpiDnjsLavoBgqCCR71TqWO8MaXYheJ3RQ=="],
 
     "stackframe": ["stackframe@1.3.4", "", {}, "sha512-oeVtt7eWQS+Na6F//S4kJ2K2VbRlS9D43mAlMyVpVWovy9o+jfgH8O9agzANzaiLjclA0oYzUXEM4PurhSUChw=="],
+
+    "stacktrace-gps": ["stacktrace-gps@3.1.2", "", { "dependencies": { "source-map": "0.5.6", "stackframe": "^1.3.4" } }, "sha512-GcUgbO4Jsqqg6RxfyTHFiPxdPqF+3LFmQhm7MgCuYQOYuWyqxo5pwRPz5d/u6/WYJdEnWfK4r+jGbyD8TSggXQ=="],
+
+    "stacktrace-js": ["stacktrace-js@2.0.2", "", { "dependencies": { "error-stack-parser": "^2.0.6", "stack-generator": "^2.0.5", "stacktrace-gps": "^3.0.4" } }, "sha512-Je5vBeY4S1r/RnLydLl0TBTi3F2qdfWmYsGvtfZgEI+SCprPppaIhQf5nGcal4gI4cGpCV/duLcAzT1np6sQqg=="],
 
     "stacktrace-parser": ["stacktrace-parser@0.1.11", "", { "dependencies": { "type-fest": "^0.7.1" } }, "sha512-WjlahMgHmCJpqzU8bIBy4qtsZdU9lRlcZE3Lvyej6t4tuOuv1vk57OW3MBrj6hXBFx/nNoC9MPMTcr5YA7NQbg=="],
 
@@ -1888,6 +1897,8 @@
     "source-map-support/source-map": ["source-map@0.6.1", "", {}, "sha512-UjgapumWlbMhkBgzT7Ykc5YXUT46F0iKu8SGXq0bcwP5dz/h0Plj6enJqjz1Zbq2l5WaqYnrVbwWOWMyF3F47g=="],
 
     "stack-utils/escape-string-regexp": ["escape-string-regexp@2.0.0", "", {}, "sha512-UpzcLCXolUWcNu5HtVMHYdXJjArjsF9C0aNnquZYY4uW/Vu0miy5YoWvbV345HauVvcAUnpRuhMMcqTcGOY2+w=="],
+
+    "stacktrace-gps/source-map": ["source-map@0.5.6", "", {}, "sha512-MjZkVp0NHr5+TPihLcadqnlVoGIoWo4IBHptutGh9wI3ttUYvCG26HkSuDi+K6lsZ25syXJXcctwgyVCt//xqA=="],
 
     "stacktrace-parser/type-fest": ["type-fest@0.7.1", "", {}, "sha512-Ne2YiiGN8bmrmJJEuTWTLJR32nh/JdL1+PSicowtNb0WFpn59GK8/lfD61bVtzguz7b3PBt74nxpv/Pw5po5Rg=="],
 

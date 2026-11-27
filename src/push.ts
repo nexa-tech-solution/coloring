@@ -11,6 +11,7 @@ import {
   unsubscribeFromTopic,
 } from '@react-native-firebase/messaging';
 import { AppState, Platform } from 'react-native';
+import { trackEvent } from './telemetry';
 import {
   RESULTS,
   checkNotifications,
@@ -60,6 +61,10 @@ export function setupPush(
   let refreshAgain = false;
   const platform = Platform.OS === 'ios' ? 'ios' : 'android';
   const open = (msg: { data?: Record<string, unknown> } | null) => {
+    if (!stopped && msg)
+      trackEvent('push_open', {
+        type: typeof msg.data?.type === 'string' ? msg.data.type : 'unknown',
+      });
     if (!stopped && isAppPath(msg?.data?.path)) {
       onOpenPath(
         pushNavigationPath(
