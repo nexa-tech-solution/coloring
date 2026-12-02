@@ -10,6 +10,7 @@ import {
   Animated,
   AppState,
   Easing,
+  Image,
   LayoutChangeEvent,
   Linking,
   NativeModules,
@@ -246,6 +247,7 @@ function ProgressBar({
   const fade = useRef(new Animated.Value(1)).current;
   const [trackWidth, setTrackWidth] = useState(0);
   const [percent, setPercent] = useState(0);
+  const bob = useRef(new Animated.Value(0)).current;
   // What the bar is showing *right now*, kept fresh by the listener below. Reading the
   // live value (rather than the last target) is what lets a retarget mid-flight measure
   // the distance it actually has left to travel.
@@ -256,6 +258,28 @@ function ProgressBar({
   // the prop is the animation's *destination*, and the fill was still on its way there.
   // setState is gated on the whole-percent changing, so this costs at most 100 renders
   // of a single <Text> across the entire load.
+  // Splash mascot: gentle float + tilt, looping until the overlay unmounts.
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, {
+          toValue: 1,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(bob, {
+          toValue: 0,
+          duration: 700,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [bob]);
+
   useEffect(() => {
     const id = animValue.addListener(({ value }) => {
       shownRef.current = value;
@@ -352,6 +376,36 @@ function ProgressBar({
         accessibilityLabel="Loading"
         accessibilityValue={{ min: 0, max: 100, now: percent }}
       >
+        <Animated.View
+          style={{
+            transform: [
+              {
+                translateY: bob.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -14],
+                }),
+              },
+              {
+                rotate: bob.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['-6deg', '6deg'],
+                }),
+              },
+              {
+                scale: bob.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [1, 1.05],
+                }),
+              },
+            ],
+          }}
+        >
+          <Image
+            source={require('./assets/splash-pencil.png')}
+            style={styles.splashImage}
+            accessibilityIgnoresInvertColors
+          />
+        </Animated.View>
         <Text style={styles.percentText}>{percent}%</Text>
         <View style={styles.trackContainer} onLayout={onTrackLayout}>
           <LinearGradient
@@ -719,6 +773,11 @@ const styles = StyleSheet.create({
   loadingBox: {
     alignItems: 'center',
     width: '80%',
+  },
+  splashImage: {
+    width: 140,
+    height: 140,
+    marginBottom: 28,
   },
   percentText: {
     fontSize: 28,
