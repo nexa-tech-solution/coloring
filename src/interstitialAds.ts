@@ -1,10 +1,21 @@
 import { Platform } from 'react-native';
-import {
+import mobileAds, {
   AdEventType,
   InterstitialAd,
+  MaxAdContentRating,
   TestIds,
 } from 'react-native-google-mobile-ads';
 import units from './interstitialAdUnits.json';
+
+// Play Families policy: kids' app, so every ad request (banner + interstitial) must be
+// G-rated and child-directed. Runs at import, before App.tsx renders any ad.
+mobileAds()
+  .setRequestConfiguration({
+    maxAdContentRating: MaxAdContentRating.G,
+    tagForChildDirectedTreatment: true,
+    tagForUnderAgeOfConsent: true,
+  })
+  .catch(() => {});
 
 const unitId = __DEV__
   ? TestIds.INTERSTITIAL

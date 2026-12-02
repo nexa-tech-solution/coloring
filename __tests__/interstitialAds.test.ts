@@ -5,6 +5,9 @@ const mockShow = jest.fn(() => Promise.resolve());
 const mockLoad = jest.fn();
 const mockRemove = jest.fn();
 jest.mock('react-native-google-mobile-ads', () => ({
+  __esModule: true,
+  default: () => ({ setRequestConfiguration: () => Promise.resolve() }),
+  MaxAdContentRating: { G: 'G' },
   AdEventType: { LOADED: 'loaded', CLOSED: 'closed', ERROR: 'error' },
   TestIds: { INTERSTITIAL: 'test-interstitial' },
   InterstitialAd: {
