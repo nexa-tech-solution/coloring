@@ -83,3 +83,4 @@ yarn-error.log
 
 # macOS AppleDouble files (exFAT drive)
 ._*
+build-output/
